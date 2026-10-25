@@ -20,6 +20,7 @@ class DashboardController extends Controller
             'clienteTop' => $clienteService->top(),
             'equipamentosSummary' => $equipamentoService->summary(),
             'concluidosPorMes' => $chamadoService->completedByMonth(6),
+            'problemasResumo' => $chamadoService->resumoProblemas(),
         ]);
     }
 }

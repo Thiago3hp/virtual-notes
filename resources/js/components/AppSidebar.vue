@@ -47,6 +47,11 @@ const mainNavItems: NavItem[] = [
         href: statistics(),
         icon: LayoutGrid,
     },
+    {
+        title: 'Problemas frequentes',
+        href: '/problemas-frequentes',
+        icon: LayoutGrid,
+    },
 ];
 </script>
 <template>

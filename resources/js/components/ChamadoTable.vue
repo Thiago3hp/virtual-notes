@@ -1,61 +1,56 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { onBeforeUnmount, ref, watch } from 'vue';
 import { router } from '@inertiajs/vue3';
 import chamados from '@/routes/chamados';
-import type { Chamado, ChamadoStatus } from '@/types';
+import Pagination from '@/components/Pagination.vue';
+import { formatDate, statusLabel } from '@/lib/format';
+import type { Chamado, ChamadoStatus, PaginationMeta } from '@/types';
 
 const props = defineProps<{
     chamados: Chamado[];
+    meta: PaginationMeta;
+    filtros: { busca: string; status: ChamadoStatus | '' };
 }>();
 
 const emit = defineEmits<{
     edit: [chamado: Chamado];
 }>();
 
-const statusLabel: Record<ChamadoStatus, string> = {
-    aberto: 'Aberta',
-    em_andamento: 'Em Andamento',
-    fechado: 'Concluída',
-};
+// Busca e filtro rodam no servidor: a página só tem 20 chamados, então
+// filtrar no navegador deixaria de enxergar o resto.
+const busca = ref(props.filtros.busca);
+const statusFiltro = ref<ChamadoStatus | ''>(props.filtros.status);
+const carregando = ref(false);
+let timer: ReturnType<typeof setTimeout> | undefined;
 
-const busca = ref('');
-const statusFiltro = ref<ChamadoStatus | ''>('');
-
-// Número exibido na coluna "#" -- sequencial (1..N), não o id real do
-// banco. Isso é só cosmético: o id de verdade continua intacto (é usado
-// pelo bot, pelo vínculo com equipamentos, etc.), só a exibição muda pra
-// não mostrar buracos quando chamados de teste são excluídos. A lista já
-// chega ordenada do mais recente pro mais antigo, então o mais recente
-// recebe o número mais alto (mantém a intuição de "número maior = mais novo").
-const numeroExibido = computed(() => {
-    const total = props.chamados.length;
-    const map = new Map<number, number>();
-    props.chamados.forEach((chamado, index) => {
-        map.set(chamado.id, total - index);
-    });
-    return map;
-});
-
-const chamadosFiltrados = computed(() => {
-    const termo = busca.value.trim().toLowerCase();
-
-    return props.chamados.filter((chamado) => {
-        const bateBusca =
-            !termo ||
-            chamado.problema.toLowerCase().includes(termo) ||
-            chamado.setor.toLowerCase().includes(termo);
-
-        const bateStatus = !statusFiltro.value || chamado.status === statusFiltro.value;
-
-        return bateBusca && bateStatus;
-    });
-});
-
-function formatPrazo(prazo: string | null) {
-    if (!prazo) return '—';
-    const [year, month, day] = prazo.split('-');
-    return `${day}/${month}/${year}`;
+function visitar(page?: number) {
+    router.get(
+        '/chamadoshome',
+        {
+            busca: busca.value.trim() || undefined,
+            status: statusFiltro.value || undefined,
+            page: page && page > 1 ? page : undefined,
+        },
+        {
+            only: ['chamado', 'filtros'],
+            preserveState: true,
+            preserveScroll: true,
+            replace: true,
+            onStart: () => (carregando.value = true),
+            onFinish: () => (carregando.value = false),
+        },
+    );
 }
+
+// Qualquer mudança de filtro volta pra página 1; só a paginação passa o número.
+watch(busca, () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => visitar(), 350);
+});
+watch(statusFiltro, () => visitar());
+onBeforeUnmount(() => clearTimeout(timer));
+
+const temFiltro = () => !!busca.value.trim() || !!statusFiltro.value;
 
 function isOverdue(chamado: Chamado) {
     if (!chamado.prazo || chamado.status === 'fechado') return false;
@@ -63,13 +58,13 @@ function isOverdue(chamado: Chamado) {
 }
 
 function destroyChamado(chamado: Chamado) {
-    if (!confirm(`Excluir o chamado #${chamado.id} (${chamado.problema})?`)) return;
-    router.delete(chamados.destroy(chamado.id).url);
+    if (!confirm(`Excluir o chamado #${chamado.numero ?? chamado.id} (${chamado.problema})?`)) return;
+    router.delete(chamados.destroy(chamado.id).url, { preserveScroll: true });
 }
 </script>
 
 <template>
-    <div class="chamado-table">
+    <div class="chamado-table" :class="{ 'is-loading': carregando }">
         <div class="chamado-table__search">
             <input
                 v-model="busca"
@@ -82,7 +77,7 @@ function destroyChamado(chamado: Chamado) {
                 <option value="em_andamento">Em Andamento</option>
                 <option value="fechado">Concluída</option>
             </select>
-            <span class="search-count">{{ chamadosFiltrados.length }} de {{ props.chamados.length }}</span>
+            <span class="search-count">{{ props.meta.total }} {{ props.meta.total === 1 ? 'chamado' : 'chamados' }}</span>
         </div>
 
         <div class="chamado-table__scroll">
@@ -100,13 +95,13 @@ function destroyChamado(chamado: Chamado) {
                     </tr>
                 </thead>
                 <tbody>
-                    <tr v-for="chamado in chamadosFiltrados" :key="chamado.id">
-                        <td class="col-id">{{ numeroExibido.get(chamado.id) }}</td>
+                    <tr v-for="chamado in props.chamados" :key="chamado.id">
+                        <td class="col-id">{{ chamado.numero ?? chamado.id }}</td>
                         <td class="cell-title">{{ chamado.problema }}</td>
                         <td class="cell-muted">{{ chamado.setor }}</td>
                         <td class="cell-muted">{{ chamado.tecnico_nome || '—' }}</td>
                         <td class="col-prazo" :class="{ 'is-overdue': isOverdue(chamado) }">
-                            {{ formatPrazo(chamado.prazo) }}
+                            {{ formatDate(chamado.prazo) }}
                         </td>
                         <td class="col-prioridade">{{ chamado.prioridade }}</td>
                         <td class="col-status">
@@ -124,14 +119,16 @@ function destroyChamado(chamado: Chamado) {
                         </td>
                     </tr>
 
-                    <tr v-if="!chamadosFiltrados.length">
+                    <tr v-if="!props.chamados.length">
                         <td colspan="8" class="empty">
-                            {{ props.chamados.length ? 'Nenhum chamado corresponde à busca.' : 'Nenhum chamado registrado ainda.' }}
+                            {{ temFiltro() ? 'Nenhum chamado corresponde à busca.' : 'Nenhum chamado registrado ainda.' }}
                         </td>
                     </tr>
                 </tbody>
             </table>
         </div>
+
+        <Pagination :meta="props.meta" :disabled="carregando" @change="visitar" />
     </div>
 </template>
 
@@ -363,5 +360,10 @@ tbody tr:hover td {
     color: var(--ct-muted);
     padding: 2.5rem 1rem;
     white-space: normal;
+}
+
+.chamado-table.is-loading .chamado-table__scroll {
+    opacity: 0.55;
+    transition: opacity 0.15s ease;
 }
 </style>

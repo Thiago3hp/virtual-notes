@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { ref } from 'vue';
 import { router, usePage } from '@inertiajs/vue3';
-import type { Chamado, Equipamento } from '@/types';
+import ChamadoPicker from '@/components/ChamadoPicker.vue';
+import type { Equipamento } from '@/types';
 
 const props = defineProps<{
     equipamentos: Equipamento[];
-    chamados: Chamado[];
 }>();
 
 const page = usePage();
@@ -99,10 +99,7 @@ function excluir(equipamento: Equipamento) {
                 @input="camposVazio = false"
             />
             <input v-model.number="novaQuantidade" type="number" min="0" class="queue-input queue-qty" @keyup.enter="adicionar" />
-            <select v-model="novoChamadoId" class="queue-input queue-select">
-                <option value="">Sem ordem de chamado</option>
-                <option v-for="c in props.chamados" :key="c.id" :value="c.id">#{{ c.id }} — {{ c.problema }}</option>
-            </select>
+            <ChamadoPicker v-model="novoChamadoId" />
             <button type="button" class="queue-add-btn" :disabled="adding" @click="adicionar">
                 {{ adding ? 'Adicionando...' : 'Adicionar' }}
             </button>
@@ -124,10 +121,7 @@ function excluir(equipamento: Equipamento) {
                     <input v-model="editingNome" class="queue-input queue-input-inline" autofocus />
                     <input v-model="editingDescricao" class="queue-input queue-input-inline" placeholder="Descrição" />
                     <input v-model.number="editingQuantidade" type="number" min="0" class="queue-input queue-qty" />
-                    <select v-model="editingChamadoId" class="queue-input queue-select">
-                        <option value="">Sem ordem de chamado</option>
-                        <option v-for="c in props.chamados" :key="c.id" :value="c.id">#{{ c.id }} — {{ c.problema }}</option>
-                    </select>
+                    <ChamadoPicker v-model="editingChamadoId" :selecionado="equipamento.chamado" />
                     <div class="queue-actions">
                         <button type="button" class="queue-btn queue-btn-save" @click="salvarEdicao(equipamento.id)">Salvar</button>
                         <button type="button" class="queue-btn queue-btn-cancel" @click="cancelarEdicao">Cancelar</button>

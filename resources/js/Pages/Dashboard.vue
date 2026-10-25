@@ -11,6 +11,7 @@ import type {
     ClienteTop,
     EquipamentosSummary,
     MonthlyCount,
+    ProblemasResumo,
 } from '@/types';
 
 const props = defineProps<{
@@ -19,6 +20,7 @@ const props = defineProps<{
     clienteTop: ClienteTop;
     equipamentosSummary: EquipamentosSummary;
     concluidosPorMes: MonthlyCount[];
+    problemasResumo: ProblemasResumo;
 }>();
 
 const breadcrumbs: BreadcrumbItem[] = [
@@ -35,7 +37,7 @@ const breadcrumbs: BreadcrumbItem[] = [
     <AppLayout :breadcrumbs="breadcrumbs">
         <HeaderHero />
 
-        <div class="grid auto-rows-min gap-4 p-4 md:grid-cols-3">
+        <div class="grid auto-rows-min gap-4 p-4 md:grid-cols-2 xl:grid-cols-4">
             <Link href="/chamadoshome" class="summary-card">
                 <span class="summary-label">Chamados</span>
                 <span class="summary-value">{{ props.chamadosSummary.total }}</span>
@@ -62,6 +64,15 @@ const breadcrumbs: BreadcrumbItem[] = [
                     {{ props.equipamentosSummary.quantidade_total }} unidades no total ·
                     {{ props.equipamentosSummary.vinculados_a_os }} vinculados a uma OS
                 </p>
+            </Link>
+
+            <Link href="/problemas-frequentes" class="summary-card">
+                <span class="summary-label">Problemas frequentes</span>
+                <span class="summary-value">{{ props.problemasResumo.distintos }}</span>
+                <p v-if="props.problemasResumo.top" class="summary-hint">
+                    Mais comum: {{ props.problemasResumo.top.titulo }} ({{ props.problemasResumo.top.total }})
+                </p>
+                <p v-else class="summary-hint">Nenhum chamado registrado ainda</p>
             </Link>
         </div>
 

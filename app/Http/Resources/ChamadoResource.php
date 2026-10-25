@@ -11,6 +11,10 @@ class ChamadoResource extends JsonResource
     {
         return [
             'id' => $this->id,
+            // Preenchidos só quando o controller anexa (numeração global e
+            // semana do mês); caem pra null nos demais usos.
+            'numero' => $this->resource->getAttribute('numero'),
+            'semana' => $this->resource->getAttribute('semana'),
             'solicitante_nome' => $this->solicitante_nome,
             'setor' => $this->setor,
             'problema' => $this->problema,

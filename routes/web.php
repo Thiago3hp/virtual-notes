@@ -5,6 +5,7 @@ use App\Http\Controllers\ChamadoCreateController;
 use App\Http\Controllers\ChamadoDeleteController;
 use App\Http\Controllers\ChamadoListController;
 use App\Http\Controllers\ChamadoUpdateController;
+use App\Http\Controllers\ClienteChamadosController;
 use App\Http\Controllers\ClienteCreateController;
 use App\Http\Controllers\ClienteDeleteController;
 use App\Http\Controllers\ClienteListController;
@@ -15,7 +16,9 @@ use App\Http\Controllers\EquipamentoDeleteController;
 use App\Http\Controllers\EquipamentoListController;
 use App\Http\Controllers\EquipamentoUpdateController;
 use App\Http\Controllers\NumeroVerificationController;
+use App\Http\Controllers\ProblemasFrequentesController;
 use App\Http\Controllers\StatisticsController;
+use App\Http\Controllers\StatisticsMonthController;
 use App\Http\Controllers\UserController;
 use App\Http\Controllers\UserDeleteController;
 use App\Http\Controllers\UserListController;
@@ -68,12 +71,19 @@ Route::middleware('auth')->group(function () {
 Route::middleware(['auth', 'numero.verified'])->group(function () {
     Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
     Route::get('/statistics', [StatisticsController::class, 'index'])->name('statistics');
+    // Detalhe de um mês do gráfico (não aparece na sidebar -- só se chega
+    // clicando na barra do mês).
+    Route::get('/statistics/mes/{mes}', [StatisticsMonthController::class, 'show'])
+        ->where('mes', '\d{4}-(?:0[1-9]|1[0-2])')
+        ->name('statistics.month');
+    Route::get('/problemas-frequentes', [ProblemasFrequentesController::class, 'index'])->name('problemas.frequentes');
 
     // Chamados (alimentados pelo bot do WhatsApp; editados/encerrados aqui)
     Route::get('/chamadoshome', [ChamadoListController::class, 'showList'])->name('chamadoshome');
     Route::get('/chamados/{id}', [ChamadoListController::class, 'showListId'])->name('chamados.show');
     Route::get('/chamados/search/status', [ChamadoListController::class, 'searchByStatus'])->name('chamados.search.status');
     Route::get('/chamados/search/setor', [ChamadoListController::class, 'searchBySetor'])->name('chamados.search.setor');
+    Route::get('/chamados/search/lista', [ChamadoListController::class, 'lista'])->name('chamados.search.lista');
     Route::post('/chamados', [ChamadoCreateController::class, 'store'])->name('chamados.store');
     Route::put('/chamados/{id}', [ChamadoUpdateController::class, 'update'])->name('chamados.update');
     Route::patch('/chamados/{id}/fechar', [ChamadoCloseController::class, 'close'])->name('chamados.close');
@@ -81,6 +91,7 @@ Route::middleware(['auth', 'numero.verified'])->group(function () {
 
     // Clientes (setores atendidos)
     Route::get('/clientes', [ClienteListController::class, 'showList'])->name('clientes');
+    Route::get('/clientes/{id}/chamados', [ClienteChamadosController::class, 'index'])->whereNumber('id')->name('clientes.chamados');
     Route::post('/clientes', [ClienteCreateController::class, 'store'])->name('clientes.store');
     Route::put('/clientes/{id}', [ClienteUpdateController::class, 'update'])->name('clientes.update');
     Route::delete('/clientes/{id}', [ClienteDeleteController::class, 'destroy'])->name('clientes.destroy');

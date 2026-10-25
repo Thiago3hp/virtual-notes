@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue';
+import { Link } from '@inertiajs/vue3';
 import type { MonthlyCount } from '@/types';
 
 const props = defineProps<{
@@ -15,7 +16,7 @@ const total = computed(() => props.data.reduce((sum, d) => sum + d.total, 0));
         <div class="chart-header">
             <div>
                 <h3 class="chart-title">Chamados concluídos por mês</h3>
-                <p class="chart-subtitle">Últimos {{ props.data.length }} meses</p>
+                <p class="chart-subtitle">Últimos {{ props.data.length }} meses · clique em um mês para ver os chamados</p>
             </div>
             <div class="chart-total">
                 <span class="chart-total-number">{{ total }}</span>
@@ -24,7 +25,13 @@ const total = computed(() => props.data.reduce((sum, d) => sum + d.total, 0));
         </div>
 
         <div class="chart-bars">
-            <div v-for="item in props.data" :key="item.month" class="chart-bar-col">
+            <Link
+                v-for="item in props.data"
+                :key="item.month"
+                :href="`/statistics/mes/${item.month}`"
+                class="chart-bar-col"
+                :aria-label="`Ver os ${item.total} chamados concluídos em ${item.label}`"
+            >
                 <span class="chart-bar-value">{{ item.total }}</span>
                 <div class="chart-bar-track">
                     <div
@@ -33,7 +40,7 @@ const total = computed(() => props.data.reduce((sum, d) => sum + d.total, 0));
                     />
                 </div>
                 <span class="chart-bar-label">{{ item.label }}</span>
-            </div>
+            </Link>
         </div>
     </div>
 </template>
@@ -92,6 +99,9 @@ const total = computed(() => props.data.reduce((sum, d) => sum + d.total, 0));
 }
 
 .chart-bar-col {
+    text-decoration: none;
+    border-radius: 0.5rem;
+    cursor: pointer;
     flex: 1;
     display: flex;
     flex-direction: column;
@@ -114,6 +124,21 @@ const total = computed(() => props.data.reduce((sum, d) => sum + d.total, 0));
     background: hsl(222 40% 10%);
     border-radius: 0.4rem;
     overflow: hidden;
+}
+
+.chart-bar-col:hover .chart-bar-fill,
+.chart-bar-col:focus-visible .chart-bar-fill {
+    background: linear-gradient(180deg, hsl(213 94% 68%), hsl(217 91% 55%));
+}
+
+.chart-bar-col:hover .chart-bar-label,
+.chart-bar-col:focus-visible .chart-bar-label {
+    color: hsl(213 94% 72%);
+}
+
+.chart-bar-col:focus-visible {
+    outline: 2px solid hsl(217 91% 60%);
+    outline-offset: 2px;
 }
 
 .chart-bar-fill {

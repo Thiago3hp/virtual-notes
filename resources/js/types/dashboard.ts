@@ -19,3 +19,8 @@ export type EquipamentosSummary = {
     quantidade_total: number;
     vinculados_a_os: number;
 };
+
+export type ProblemasResumo = {
+    distintos: number;
+    top: { titulo: string; total: number } | null;
+};

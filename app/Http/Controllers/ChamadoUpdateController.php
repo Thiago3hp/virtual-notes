@@ -12,7 +12,7 @@ class ChamadoUpdateController extends Controller
         try {
             $mediator->update($id, $request->validated());
 
-            return redirect()->route('chamadoshome')->with('success', 'Chamado atualizado com sucesso!');
+            return redirect()->back()->with('success', 'Chamado atualizado com sucesso!');
         } catch (\Exception $e) {
             return redirect()->back()->with('error', 'Chamado não encontrado.');
         }

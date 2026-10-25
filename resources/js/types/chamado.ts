@@ -3,6 +3,10 @@ export type ChamadoPrioridade = 'Baixa' | 'Normal' | 'Alta' | 'Urgente';
 
 export type Chamado = {
     id: number;
+    // Numeração cronológica exibida no painel (1..N) e semana do mês em que
+    // foi concluído -- ambos só vêm preenchidos nas listagens que os pedem.
+    numero: number | null;
+    semana: number | null;
     solicitante_nome: string | null;
     setor: string;
     problema: string;

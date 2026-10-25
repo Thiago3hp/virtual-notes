@@ -4,5 +4,6 @@ export * from './cliente';
 export * from './dashboard';
 export * from './equipamento';
 export * from './navigation';
+export * from './pagination';
 export * from './stats';
 export * from './ui';

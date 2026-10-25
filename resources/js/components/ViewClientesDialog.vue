@@ -1,31 +1,72 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { reactive, ref } from 'vue';
 import { DialogRoot, DialogTitle, DialogTrigger, DialogContent, Button } from '@/imports';
-import type { Chamado, ChamadoStatus, Cliente } from '@/types';
+import { statusLabel } from '@/lib/format';
+import type { Chamado, Cliente, Paginated } from '@/types';
 
 const props = defineProps<{
     clientes: Cliente[];
-    chamados: Chamado[];
 }>();
+
+type Lote = {
+    itens: Chamado[];
+    pagina: number;
+    ultimaPagina: number;
+    total: number;
+    carregando: boolean;
+    erro: boolean;
+};
 
 const open = ref(false);
 const selecionadoId = ref<number | null>(null);
 
-const statusLabel: Record<ChamadoStatus, string> = {
-    aberto: 'Aberta',
-    em_andamento: 'Em Andamento',
-    fechado: 'Concluída',
-};
+// Chamados de cada cliente, carregados sob demanda (20 por vez) só quando
+// o cliente é aberto -- nada vem junto com a página.
+const lotes = reactive<Record<number, Lote>>({});
 
-const clienteSelecionado = computed(() => props.clientes.find((c) => c.id === selecionadoId.value) ?? null);
+async function carregarMais(cliente: Cliente) {
+    const lote = (lotes[cliente.id] ??= {
+        itens: [],
+        pagina: 0,
+        ultimaPagina: 1,
+        total: 0,
+        carregando: false,
+        erro: false,
+    });
 
-const chamadosDoCliente = computed(() => {
-    if (!clienteSelecionado.value) return [];
-    return props.chamados.filter((c) => c.setor === clienteSelecionado.value!.nome);
-});
+    if (lote.carregando || lote.pagina >= lote.ultimaPagina) return;
+
+    lote.carregando = true;
+    lote.erro = false;
+
+    try {
+        const resposta = await fetch(`/clientes/${cliente.id}/chamados?page=${lote.pagina + 1}`, {
+            headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+            credentials: 'same-origin',
+        });
+
+        if (!resposta.ok) throw new Error(String(resposta.status));
+
+        const dados = (await resposta.json()) as Paginated<Chamado>;
+        lote.itens.push(...dados.data);
+        lote.pagina = dados.meta.current_page;
+        lote.ultimaPagina = dados.meta.last_page;
+        lote.total = dados.meta.total;
+    } catch {
+        lote.erro = true;
+    } finally {
+        lote.carregando = false;
+    }
+}
 
 function toggle(cliente: Cliente) {
-    selecionadoId.value = selecionadoId.value === cliente.id ? null : cliente.id;
+    if (selecionadoId.value === cliente.id) {
+        selecionadoId.value = null;
+        return;
+    }
+
+    selecionadoId.value = cliente.id;
+    if (!lotes[cliente.id]) carregarMais(cliente);
 }
 
 function fechar() {
@@ -56,14 +97,42 @@ function fechar() {
                     </button>
 
                     <div v-if="selecionadoId === cliente.id" class="vc-card">
-                        <div v-if="!chamadosDoCliente.length" class="vc-card-empty">
+                        <div v-if="lotes[cliente.id]?.carregando && !lotes[cliente.id].itens.length" class="vc-card-empty">
+                            Carregando chamados...
+                        </div>
+                        <div
+                            v-else-if="lotes[cliente.id] && !lotes[cliente.id].itens.length && !lotes[cliente.id].erro"
+                            class="vc-card-empty"
+                        >
                             Nenhum chamado registrado para esse cliente ainda.
                         </div>
-                        <div v-for="chamado in chamadosDoCliente" :key="chamado.id" class="vc-card-row">
-                            <span class="vc-card-id">#{{ chamado.id }}</span>
+
+                        <div v-for="chamado in lotes[cliente.id]?.itens" :key="chamado.id" class="vc-card-row">
+                            <span class="vc-card-id">#{{ chamado.numero ?? chamado.id }}</span>
                             <span class="vc-card-title">{{ chamado.problema }}</span>
                             <span class="vc-card-status" :class="`vc-card-status--${chamado.status}`">
                                 {{ statusLabel[chamado.status] }}
+                            </span>
+                        </div>
+
+                        <p v-if="lotes[cliente.id]?.erro" class="vc-card-error">
+                            Não foi possível carregar os chamados.
+                        </p>
+
+                        <div
+                            v-if="lotes[cliente.id] && (lotes[cliente.id].pagina < lotes[cliente.id].ultimaPagina || lotes[cliente.id].erro)"
+                            class="vc-more"
+                        >
+                            <button
+                                type="button"
+                                class="vc-more-btn"
+                                :disabled="lotes[cliente.id].carregando"
+                                @click="carregarMais(cliente)"
+                            >
+                                {{ lotes[cliente.id].carregando ? 'Carregando...' : lotes[cliente.id].erro ? 'Tentar de novo' : 'Carregar mais 20' }}
+                            </button>
+                            <span class="vc-more-count">
+                                {{ lotes[cliente.id].itens.length }} de {{ lotes[cliente.id].total }}
                             </span>
                         </div>
                     </div>
@@ -234,5 +303,43 @@ function fechar() {
 .vc-empty {
     color: hsl(215 20% 55%);
     font-size: 0.85rem;
+}
+
+.vc-card-error {
+    font-size: 0.75rem;
+    color: hsl(0 84% 68%);
+    margin-top: 0.4rem;
+}
+
+.vc-more {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.6rem;
+    margin-top: 0.6rem;
+}
+
+.vc-more-btn {
+    background: hsl(222 44% 9%);
+    border: 1px solid hsl(222 33% 18%);
+    color: hsl(210 40% 92%);
+    border-radius: 0.5rem;
+    padding: 0.35rem 0.8rem;
+    font-size: 0.75rem;
+    cursor: pointer;
+}
+
+.vc-more-btn:hover:not(:disabled) {
+    border-color: hsl(217 91% 60% / 0.6);
+}
+
+.vc-more-btn:disabled {
+    opacity: 0.5;
+    cursor: wait;
+}
+
+.vc-more-count {
+    font-size: 0.7rem;
+    color: hsl(215 20% 55%);
 }
 </style>
