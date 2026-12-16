@@ -3,7 +3,7 @@ import type { ChamadoStatus } from './chamado';
 export type LinhaApresentacao = {
     numero: number;
     problema: string;
-    palavras: string[];
+    frase: string | null;
     tecnico: string | null;
     sala: string | null;
     status: ChamadoStatus;

@@ -13,7 +13,7 @@ use Illuminate\Database\Eloquent\Builder;
  *   1. Capa (período, total, resumo por status)
  *   2. Sumário dos locais (ordem alfabética)
  *   3. Um ou mais slides por local (ordem alfabética), com a lista dos
- *      chamados em ordem cronológica: nº, problema, palavras-chave da
+ *      chamados em ordem cronológica: nº, problema, frase-resumo da
  *      descrição, técnico, sala e status
  *   4. Chamados por técnico (mais chamados primeiro; empate em ordem
  *      alfabética; "Sem técnico" por último)
@@ -28,7 +28,11 @@ class ApresentacaoService
 
     public const ITENS_POR_LISTA = 8;
 
-    public const MAX_PALAVRAS = 4;
+    /** A frase é cortada (com "…") a partir deste tamanho, sempre no fim de uma palavra. */
+    public const MAX_FRASE = 110;
+
+    /** Se a 1ª sentença for mais curta que isso, a 2ª é anexada (no máximo 2 sentenças). */
+    public const MIN_FRASE = 30;
 
     private const SEM_LOCAL = 'Sem local';
 
@@ -44,34 +48,12 @@ class ApresentacaoService
 
     private const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
 
-    /**
-     * Palavras sem valor de "palavra-chave", já sem acento e em minúsculas
-     * (a comparação é feita na forma normalizada).
-     */
-    private const STOPWORDS = [
-        'a', 'o', 'as', 'os', 'um', 'uma', 'uns', 'umas', 'de', 'da', 'do', 'das', 'dos', 'em', 'na', 'no', 'nas', 'nos',
-        'por', 'para', 'pra', 'pro', 'com', 'sem', 'sob', 'sobre', 'ate', 'apos', 'entre', 'ao', 'aos', 'num', 'numa',
-        'e', 'ou', 'mas', 'que', 'se', 'ja', 'nao', 'sim', 'muito', 'muita', 'muitos', 'muitas', 'mais', 'menos', 'bem',
-        'mal', 'so', 'tambem', 'como', 'quando', 'onde', 'porque', 'pois', 'qual', 'quais', 'quem',
-        'eu', 'tu', 'ele', 'ela', 'eles', 'elas', 'me', 'te', 'lhe', 'meu', 'minha', 'meus', 'minhas', 'seu', 'sua', 'seus',
-        'suas', 'nosso', 'nossa', 'este', 'esta', 'esse', 'essa', 'estes', 'estas', 'isto', 'isso', 'aquilo', 'aquele', 'aquela',
-        'foi', 'ser', 'sao', 'estao', 'estava', 'estou', 'estamos', 'tem', 'tinha', 'ter', 'ha', 'havia', 'fazer', 'faz', 'fez',
-        'ficou', 'fica', 'ficar', 'ficando', 'dando', 'deu', 'da', 'dar', 'apresenta', 'apresentando', 'aparece', 'aparecendo',
-        'preciso', 'precisa', 'precisamos', 'precisando', 'gostaria', 'queria', 'quero', 'favor', 'solicito', 'solicitamos',
-        'pedido', 'chamado', 'problema', 'problemas', 'urgente', 'ajuda', 'ajudar', 'verificar', 'verifica', 'olhar', 'ver',
-        'bom', 'boa', 'dia', 'tarde', 'noite', 'obrigado', 'obrigada', 'la', 'aqui', 'ai', 'hoje', 'ontem', 'vez', 'vezes',
-        'toda', 'todo', 'todos', 'todas', 'outro', 'outra', 'outros', 'outras', 'mesmo', 'mesma', 'cada', 'qualquer', 'pode',
-        'podem', 'poderia', 'podia', 'uso', 'usar', 'usando', 'coisa', 'algo', 'alguma', 'algum', 'desde', 'durante', 'etc',
-    ];
-
     private const ACENTOS = [
         'á' => 'a', 'à' => 'a', 'â' => 'a', 'ã' => 'a', 'ä' => 'a', 'é' => 'e', 'è' => 'e', 'ê' => 'e', 'ë' => 'e',
         'í' => 'i', 'ì' => 'i', 'î' => 'i', 'ï' => 'i', 'ó' => 'o', 'ò' => 'o', 'ô' => 'o', 'õ' => 'o', 'ö' => 'o',
         'ú' => 'u', 'ù' => 'u', 'û' => 'u', 'ü' => 'u', 'ç' => 'c', 'ñ' => 'n',
     ];
 
-    /** @var array<string, true>|null */
-    private static ?array $stopwordsSet = null;
 
     // ---------------------------------------------------------------
     // Filtros
@@ -284,7 +266,7 @@ class ApresentacaoService
         return [
             'numero' => $numeros[$c->id] ?? $c->id,
             'problema' => $problema,
-            'palavras' => $this->palavrasChave($c->descricao, $problema),
+            'frase' => $this->frase($c->descricao, $problema),
             'tecnico' => $tecnico !== '' ? $tecnico : null,
             'sala' => $sala !== '' ? $sala : null,
             'status' => $c->status,
@@ -324,85 +306,79 @@ class ApresentacaoService
     }
 
     // ---------------------------------------------------------------
-    // Palavras-chave da descrição
+    // Frase-resumo da descrição
     // ---------------------------------------------------------------
 
     /**
-     * Resume a descrição em até $max palavras-chave, sempre pelo mesmo
-     * critério: ignora palavras comuns, números e as que já aparecem no
-     * título do problema; ordena por quantas vezes aparece (mais primeiro)
-     * e, no empate, pela ordem em que aparece no texto. Mesmo texto, mesmo
-     * resultado.
-     *
-     * @return list<string>
+     * Resume a descrição em UMA frase curta, sempre pela mesma regra
+     * (mesmo texto, mesma frase; nada é inventado, só trechos do que a
+     * pessoa escreveu):
+     *   1. tira cumprimentos e "por favor" do começo;
+     *   2. usa a 1ª sentença; se for muito curta, junta a 2ª;
+     *   3. limpa espaços e pontuação, põe a inicial em maiúscula;
+     *   4. se passar de MAX_FRASE, corta no fim de uma palavra e põe "…";
+     *   5. se ficar igual ao título do problema, não repete (devolve null).
      */
-    public function palavrasChave(?string $descricao, string $problema = '', int $max = self::MAX_PALAVRAS): array
+    public function frase(?string $descricao, string $problema = ''): ?string
     {
         $texto = trim((string) $descricao);
         if ($texto === '') {
-            return [];
+            return null;
         }
 
-        $jaNoTitulo = [];
-        foreach ($this->tokens($problema) as $token) {
-            $jaNoTitulo[$this->chave($token)] = true;
+        for ($i = 0; $i < 3; $i++) {
+            $limpo = preg_replace('/^(?:ol[aá]|oi|bom\s+dia|boa\s+tarde|boa\s+noite|por\s+favor|favor|prezados?|prezadas?)[\s,;:.!?\-–]*/iu', '', $texto);
+            if ($limpo === null || $limpo === $texto) {
+                break;
+            }
+            $texto = $limpo;
         }
 
-        $contagem = [];
-        $exibicao = [];
-        $posicao = [];
+        $segmentos = preg_split('/(?<=[.!?])\s+|[\r\n]+/u', $texto, -1, PREG_SPLIT_NO_EMPTY) ?: [];
 
-        foreach ($this->tokens($texto) as $i => $token) {
-            $chave = $this->chave($token);
-
-            if (mb_strlen($chave) < 3 || ctype_digit($chave) || isset($this->stopwords()[$chave]) || isset($jaNoTitulo[$chave])) {
+        $frase = '';
+        $usadas = 0;
+        foreach ($segmentos as $segmento) {
+            $segmento = $this->aparar(preg_replace('/\s+/u', ' ', $segmento) ?? '');
+            if (mb_strlen($segmento) < 2) {
                 continue;
             }
 
-            $contagem[$chave] = ($contagem[$chave] ?? 0) + 1;
-            $exibicao[$chave] ??= $token;
-            $posicao[$chave] ??= $i;
+            $segmento = $this->capitalizar($segmento);
+
+            $frase = $frase === '' ? $segmento : $frase.'. '.$segmento;
+            if (++$usadas >= 2 || mb_strlen($frase) >= self::MIN_FRASE) {
+                break;
+            }
         }
 
-        $chaves = array_keys($contagem);
-        usort($chaves, fn (string $a, string $b) => [-$contagem[$a], $posicao[$a]] <=> [-$contagem[$b], $posicao[$b]]);
-
-        return array_map(
-            fn (string $chave) => mb_strtoupper(mb_substr($exibicao[$chave], 0, 1)).mb_substr($exibicao[$chave], 1),
-            array_slice($chaves, 0, $max)
-        );
-    }
-
-    /** @return list<string> */
-    private function tokens(string $texto): array
-    {
-        $partes = preg_split('/[^\p{L}\p{N}]+/u', mb_strtolower($texto), -1, PREG_SPLIT_NO_EMPTY);
-
-        return $partes === false ? [] : $partes;
-    }
-
-    /**
-     * Forma comparável de uma palavra: sem acento e sem plural simples,
-     * para "impressora" e "impressoras" contarem como a mesma.
-     */
-    private function chave(string $palavra): string
-    {
-        $sem = strtr($palavra, self::ACENTOS);
-
-        if (preg_match('/(ores|ares|eres|ires)$/', $sem) === 1 && strlen($sem) > 6) {
-            return substr($sem, 0, -2);
+        if ($frase === '' || preg_match('/\p{L}{2,}/u', $frase) !== 1) {
+            return null;
         }
 
-        if (strlen($sem) > 4 && str_ends_with($sem, 's') && ! str_ends_with($sem, 'ss')) {
-            return substr($sem, 0, -1);
+        if ($this->ordenacao($frase) === $this->ordenacao($problema)) {
+            return null;
         }
 
-        return $sem;
+        $cortada = false;
+        if (mb_strlen($frase) > self::MAX_FRASE) {
+            $corte = mb_substr($frase, 0, self::MAX_FRASE);
+            $espaco = mb_strrpos($corte, ' ');
+            $frase = $this->aparar($espaco !== false && $espaco > 20 ? mb_substr($corte, 0, $espaco) : $corte);
+            $cortada = true;
+        }
+
+        return $this->capitalizar($frase).($cortada ? '…' : '.');
     }
 
-    /** @return array<string, true> */
-    private function stopwords(): array
+    private function capitalizar(string $texto): string
     {
-        return self::$stopwordsSet ??= array_fill_keys(array_map(fn (string $p) => $this->chave($p), self::STOPWORDS), true);
+        return mb_strtoupper(mb_substr($texto, 0, 1)).mb_substr($texto, 1);
+    }
+
+    /** Tira espaços e pontuação das pontas (por regex, para não quebrar caracteres acentuados). */
+    private function aparar(string $texto): string
+    {
+        return preg_replace('/^[\s.,;:!?\-–]+|[\s.,;:!?\-–]+$/u', '', $texto) ?? '';
     }
 }

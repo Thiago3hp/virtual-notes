@@ -184,7 +184,7 @@ onBeforeUnmount(() => {
             <div>
                 <h1 class="ap-title">Apresentação dos chamados</h1>
                 <p class="ap-subtitle">
-                    Slides com problema, palavras-chave da descrição, técnico e local, sempre na mesma ordem.
+                    Slides com problema, frase-resumo da descrição, técnico e local, sempre na mesma ordem.
                 </p>
             </div>
 

@@ -67,7 +67,7 @@ const props = defineProps<{
                         <tr>
                             <th class="c-num">Nº</th>
                             <th>Problema</th>
-                            <th>Palavras-chave</th>
+                            <th>Descrição</th>
                             <th>Técnico</th>
                             <th>Sala</th>
                             <th class="c-status">Status</th>
@@ -77,10 +77,8 @@ const props = defineProps<{
                         <tr v-for="linha in props.slide.linhas" :key="linha.numero">
                             <td class="c-num">{{ linha.numero }}</td>
                             <td class="c-problema">{{ linha.problema }}</td>
-                            <td>
-                                <ul v-if="linha.palavras.length" class="sl-chips">
-                                    <li v-for="palavra in linha.palavras" :key="palavra" class="sl-chip">{{ palavra }}</li>
-                                </ul>
+                            <td class="c-frase">
+                                <template v-if="linha.frase">{{ linha.frase }}</template>
                                 <span v-else class="sl-empty">—</span>
                             </td>
                             <td>{{ linha.tecnico ?? '—' }}</td>
@@ -301,26 +299,15 @@ const props = defineProps<{
     font-weight: 700;
 }
 
+.c-frase {
+    min-width: 16rem;
+    max-width: 28rem;
+    line-height: 1.35;
+    color: hsl(210 40% 88%);
+}
+
 .c-status {
     white-space: nowrap;
-}
-
-.sl-chips {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.35rem;
-}
-
-.sl-chip {
-    padding: 0.15em 0.65em;
-    border-radius: 999px;
-    background: hsl(217 91% 60% / 0.16);
-    color: hsl(213 94% 76%);
-    font-size: 0.88em;
-    font-weight: 600;
 }
 
 .sl-empty {
