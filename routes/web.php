@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\ChamadoCloseController;
+use App\Http\Controllers\ApresentacaoController;
 use App\Http\Controllers\ChamadoCreateController;
 use App\Http\Controllers\ChamadoDeleteController;
 use App\Http\Controllers\ChamadoListController;
@@ -77,6 +78,7 @@ Route::middleware(['auth', 'numero.verified'])->group(function () {
         ->where('mes', '\d{4}-(?:0[1-9]|1[0-2])')
         ->name('statistics.month');
     Route::get('/problemas-frequentes', [ProblemasFrequentesController::class, 'index'])->name('problemas.frequentes');
+    Route::get('/apresentacao', [ApresentacaoController::class, 'index'])->name('apresentacao');
 
     // Chamados (alimentados pelo bot do WhatsApp; editados/encerrados aqui)
     Route::get('/chamadoshome', [ChamadoListController::class, 'showList'])->name('chamadoshome');

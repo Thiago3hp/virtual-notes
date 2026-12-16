@@ -5,5 +5,6 @@ export * from './dashboard';
 export * from './equipamento';
 export * from './navigation';
 export * from './pagination';
+export * from './apresentacao';
 export * from './stats';
 export * from './ui';
