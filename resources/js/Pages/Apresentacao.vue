@@ -3,6 +3,7 @@ import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import { Head, router } from '@inertiajs/vue3';
 import AppLayout from '@/layouts/AppLayout.vue';
 import ApresentacaoSlide from '@/components/ApresentacaoSlide.vue';
+import { baixarPptx } from '@/lib/apresentacaoPptx';
 import type { BreadcrumbItem, ChamadoStatus, ResumoApresentacao, Slide } from '@/types';
 
 const props = defineProps<{
@@ -51,6 +52,29 @@ const roteiro = computed(() => {
 
     return grupos;
 });
+
+// ---------------------------------------------------------------
+// Download em slides (.pptx)
+// ---------------------------------------------------------------
+const baixando = ref(false);
+const erroDownload = ref<string | null>(null);
+
+// O arquivo é montado aqui no navegador com os mesmos slides da apresentação.
+async function baixar() {
+    if (!props.slides.length || baixando.value) return;
+
+    baixando.value = true;
+    erroDownload.value = null;
+
+    try {
+        await baixarPptx(props.slides, { periodo: props.resumo.periodo, filtro_status: props.resumo.filtro_status });
+    } catch (erro) {
+        console.error('Falha ao gerar o .pptx:', erro);
+        erroDownload.value = 'Não foi possível gerar o arquivo de slides. Tente de novo.';
+    } finally {
+        baixando.value = false;
+    }
+}
 
 // ---------------------------------------------------------------
 // Apresentação
@@ -208,10 +232,23 @@ onBeforeUnmount(() => {
                         </select>
                     </label>
 
-                    <button type="button" class="ap-start" :disabled="!props.slides.length || carregando" @click="iniciar(0)">
-                        ▶ Iniciar apresentação
-                    </button>
+                    <div class="ap-buttons">
+                        <button
+                            type="button"
+                            class="ap-download"
+                            :disabled="!props.slides.length || carregando || baixando"
+                            title="Baixa os mesmos slides em um arquivo do PowerPoint (também abre no Google Slides)"
+                            @click="baixar"
+                        >
+                            {{ baixando ? 'Gerando…' : '⬇ Baixar slides (.pptx)' }}
+                        </button>
+                        <button type="button" class="ap-start" :disabled="!props.slides.length || carregando" @click="iniciar(0)">
+                            ▶ Iniciar apresentação
+                        </button>
+                    </div>
                 </div>
+
+                <p v-if="erroDownload" class="ap-notice ap-notice--erro" role="alert">{{ erroDownload }}</p>
 
                 <ul class="ap-stats">
                     <li class="ap-stat">
@@ -275,7 +312,12 @@ onBeforeUnmount(() => {
 
             <header class="stage-top">
                 <span class="stage-section">{{ atual.secao }}</span>
-                <button type="button" class="stage-btn" @click="sair">✕ Sair</button>
+                <div class="stage-top-actions">
+                    <button type="button" class="stage-btn" :disabled="baixando" @click="baixar">
+                        {{ baixando ? 'Gerando…' : '⬇ Baixar .pptx' }}
+                    </button>
+                    <button type="button" class="stage-btn" @click="sair">✕ Sair</button>
+                </div>
             </header>
 
             <main class="stage-body">
@@ -369,8 +411,34 @@ onBeforeUnmount(() => {
     text-transform: none;
 }
 
-.ap-start {
+.ap-buttons {
     margin-left: auto;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.6rem;
+}
+
+.ap-download {
+    background: hsl(222 44% 12%);
+    border: 1px solid hsl(222 33% 22%);
+    border-radius: 0.6rem;
+    padding: 0.65rem 1.1rem;
+    font-size: 0.9rem;
+    font-weight: 600;
+    color: hsl(210 40% 94%);
+    cursor: pointer;
+}
+
+.ap-download:hover:not(:disabled) {
+    border-color: hsl(217 91% 60% / 0.6);
+}
+
+.ap-download:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+}
+
+.ap-start {
     background: hsl(217 91% 60%);
     border: none;
     border-radius: 0.6rem;
@@ -426,6 +494,17 @@ onBeforeUnmount(() => {
     padding: 0.7rem 0.9rem;
     font-size: 0.82rem;
     color: hsl(38 92% 72%);
+}
+
+.ap-notice--erro {
+    background: hsl(0 84% 60% / 0.12);
+    border-color: hsl(0 84% 60% / 0.4);
+    color: hsl(0 84% 75%);
+}
+
+.stage-top-actions {
+    display: flex;
+    gap: 0.6rem;
 }
 
 .ap-outline-title {
