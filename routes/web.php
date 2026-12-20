@@ -7,6 +7,7 @@ use App\Http\Controllers\ChamadoDeleteController;
 use App\Http\Controllers\ChamadoListController;
 use App\Http\Controllers\ChamadoUpdateController;
 use App\Http\Controllers\ClienteChamadosController;
+use App\Http\Controllers\ComunicadoController;
 use App\Http\Controllers\ClienteCreateController;
 use App\Http\Controllers\ClienteDeleteController;
 use App\Http\Controllers\ClienteListController;
@@ -79,6 +80,14 @@ Route::middleware(['auth', 'numero.verified'])->group(function () {
         ->name('statistics.month');
     Route::get('/problemas-frequentes', [ProblemasFrequentesController::class, 'index'])->name('problemas.frequentes');
     Route::get('/apresentacao', [ApresentacaoController::class, 'index'])->name('apresentacao');
+
+    // Comunicados em massa por WhatsApp (o envio em si é feito pelo bot)
+    Route::get('/comunicados', [ComunicadoController::class, 'index'])->name('comunicados');
+    Route::post('/comunicados', [ComunicadoController::class, 'store'])->name('comunicados.store');
+    Route::post('/comunicados/teste', [ComunicadoController::class, 'teste'])->name('comunicados.teste');
+    Route::post('/comunicados/{comunicado}/cancelar', [ComunicadoController::class, 'cancelar'])
+        ->whereNumber('comunicado')
+        ->name('comunicados.cancelar');
 
     // Chamados (alimentados pelo bot do WhatsApp; editados/encerrados aqui)
     Route::get('/chamadoshome', [ChamadoListController::class, 'showList'])->name('chamadoshome');

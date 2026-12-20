@@ -6,5 +6,6 @@ export * from './equipamento';
 export * from './navigation';
 export * from './pagination';
 export * from './apresentacao';
+export * from './comunicado';
 export * from './stats';
 export * from './ui';
